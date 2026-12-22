@@ -1,0 +1,34 @@
+# Vérifie environ une fois par heure que https://historyquest.fr répond.
+# Panne confirmée par 3 essais (2 min) : le contrôle échoue et GitHub envoie un e-mail.
+# Ici et pas dans le dépôt du jeu : gratuit sur un dépôt public, et aucun déploiement du site.
+# GitHub coupe les contrôles programmés après 60 jours sans commit dans ce dépôt.
+name: Surveillance du site
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      adresse:
+        description: "Adresse à contrôler (essai de l'alerte)"
+        default: 'https://historyquest.fr'
+permissions: {}
+concurrency: surveillance
+jobs:
+  site:
+    name: historyquest.fr répond
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - env:
+          ADRESSE: ${{ inputs.adresse || 'https://historyquest.fr' }}
+        run: |
+          # En-têtes de l'accueil et petit manifeste : presque pas de données consommées.
+          for essai in 1 2 3; do
+            if curl -fsSI --max-time 20 "$ADRESSE/" >/dev/null && curl -fsS --max-time 20 "$ADRESSE/manifest.json" | grep -q 'History Quest'; then
+              echo "Le site répond (essai $essai)."; exit 0
+            fi
+            echo "Essai $essai : pas de réponse correcte."
+            [ "$essai" = 3 ] || sleep 60
+          done
+          echo "::error::$ADRESSE ne répond pas correctement."
+          exit 1
